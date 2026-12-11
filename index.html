@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mô phỏng 3D đập thủy điện</title>
+<meta name="claude:search" content="Mô hình 3D tương tác để trình chiếu phần mô phỏng áp lực nước lên đập trọng lực và đập vòm: xoay, phóng to, chuyển qua bảy cảnh từ Chương 7 đến Chương 9, kèm ghi chú giảng giải đầy đủ. Có thanh trượt H, a, b, beta để thử độ nhạy và bảng số liệu tính trực tiếp từ công thức. Sân khấu nền tối, thân đập bê tông, nước trong suốt, mũi tên áp lực tô màu theo áp suất.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700&family=Literata:ital,opsz,wght@0,7..72,500;1,7..72,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: giảng viên khoa học đứng trước máy chiếu: bình tĩnh, chính xác, mỗi cảnh một ý
+   IDEA: phòng thí nghiệm mô hình thủy lực, mô hình đập đặt trên bàn dưới đèn, có bảng chú giải
+   PICTURE: đập bê tông thật, nước trong, mặt thượng lưu tô màu áp suất, mũi tên lực; chiếm cả sân khấu
+   COLOUR and TYPE: sân khấu xanh đêm #0b1420 (cố định cho máy chiếu), bê tông #b9b4aa, nước #3b8fd9, áp suất xanh nhạt→hổ phách→đỏ, nhấn #ffb020; Be Vietnam Pro + Literata cho công thức
+   LAYOUT: sân khấu toàn màn hình; ghi chú bên phải gập được; thanh cảnh ở dưới; bảng số liệu trên trái */
+:root{--stage:#0b1420;--ink:#e8edf3;--mute:#9fb0c3;--line:#22324a;--pan:rgba(12,22,36,.86);--acc:#ffb020;--x:#ff5a5f;--y:#4ea8ff;--z:#ffd166}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--stage);color:var(--ink);font:15.5px/1.55 "Be Vietnam Pro",system-ui,sans-serif;overflow:hidden}
+.f{font-family:Literata,Georgia,serif;font-style:italic}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto}
+header{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line);background:#0a121d}
+header h1{font-size:19px;margin:0;font-weight:700;letter-spacing:.2px}
+header .sub{color:var(--mute);font-size:14px}
+header .sp{flex:1}
+#stage{position:relative;grid-column:1;grid-row:2;overflow:hidden;background:radial-gradient(120% 90% at 50% 20%,#16263b 0%,#0b1420 60%,#070d16 100%)}
+#stage canvas{display:block}
+.lbl{color:#fff;font:600 13px "Be Vietnam Pro",sans-serif;padding:2px 7px;border-radius:5px;background:rgba(8,14,24,.72);white-space:nowrap;pointer-events:none}
+.lbl.big{font-size:15px;border:1px solid rgba(255,176,32,.7)}
+.lbl.ax{background:none;font-size:18px;font-weight:700;text-shadow:0 1px 3px #000}
+#hud[hidden]{display:none}#hud{position:absolute;left:12px;top:12px;background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13.5px;min-width:250px;backdrop-filter:blur(4px)}
+#hud h3{margin:0 0 6px;font-size:13px;color:var(--mute);font-weight:500}
+#hud table{border-collapse:collapse;width:100%}
+#hud td{padding:2px 0;white-space:nowrap}#hud td:nth-child(2){text-align:right;padding-left:12px;font-variant-numeric:tabular-nums;font-weight:600}
+#hud td:nth-child(3){text-align:right;padding-left:8px;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+#chart{position:absolute;right:14px;top:14px;width:min(430px,44%);height:300px;background:var(--pan);border:1px solid var(--line);border-radius:10px;display:none}
+#sliders{position:absolute;left:12px;bottom:12px;background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:none;width:min(420px,calc(100% - 24px))}
+#sliders label{display:grid;grid-template-columns:7.5em minmax(0,1fr) 6.5em;align-items:center;gap:10px;font-size:14px;margin:4px 0}
+#sliders output{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+#tip{position:absolute;right:14px;bottom:12px;color:var(--mute);font-size:12.5px;background:rgba(8,14,24,.6);padding:4px 8px;border-radius:6px}
+aside{grid-column:2;grid-row:2;width:min(430px,36vw);border-left:1px solid var(--line);background:#0c1625;overflow-y:auto;padding:16px 18px 30px;transition:width .25s}
+aside.off{width:0;padding:0;border:0;overflow:hidden}
+aside h2{font-size:21px;line-height:1.25;margin:0 0 4px}
+aside .tag{color:var(--acc);font-size:13px;font-weight:700;letter-spacing:.3px}
+aside h4{margin:16px 0 6px;font-size:14px;color:var(--acc);font-weight:700}
+aside p{margin:0 0 8px}
+aside ol{margin:0 0 8px;padding-left:1.4em}aside li{margin:3px 0}
+aside .q{background:#111f33;border-left:3px solid var(--y);padding:8px 10px;border-radius:4px;margin:6px 0}
+aside .q b{display:block;margin-bottom:2px}
+aside .fm{background:#0f1d30;border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:6px 0;font-family:Literata,Georgia,serif;font-size:15.5px}
+footer{grid-column:1/3;grid-row:3;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-top:1px solid var(--line);background:#0a121d}
+button{font:inherit;font-size:14px;min-height:44px;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:#13223a;color:var(--ink);cursor:pointer}
+button:hover{border-color:#3a5578}
+button[aria-pressed=true]{background:var(--acc);color:#141414;border-color:var(--acc);font-weight:700}
+button:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.grp{display:flex;gap:6px;flex-wrap:wrap}.sep{width:1px;height:30px;background:var(--line);margin:0 4px}
+#err{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:20px;color:var(--mute)}
+@media(max-width:820px){aside{position:absolute;right:0;top:52px;bottom:60px;width:min(92vw,420px);z-index:5}#hud{font-size:12px;min-width:0}#chart{display:none!important}header .sub{display:none}}
+</style>
+<div id="app">
+<header><h1>Mô phỏng 3D: áp lực nước lên đập thủy điện</h1><span class="sub">BTL Giải tích 2 – Nhóm 2 – Chương 7 → 9</span><span class="sp"></span>
+<button id="bHud" aria-pressed="true" title="Phím H">Số liệu</button><button id="bNotes" aria-pressed="true" title="Phím N">Ghi chú</button><button id="bFull" title="Phím F">Toàn màn hình</button></header>
+<div id="stage">
+<div id="hud"><h3 id="hudT">Số liệu tính từ công thức đóng</h3><table id="hudTb"></table></div>
+<svg id="chart" aria-label="Biểu đồ áp suất theo cao độ"></svg>
+<div id="sliders">
+<label>Mực nước H<input type="range" id="sH" min="30" max="90" step="1" value="60"><output id="oH"></output></label>
+<label>Độ nghiêng a<input type="range" id="sA" min="0" max="0.5" step="0.01" value="0.2"><output id="oA"></output></label>
+<label>Độ cong b<input type="range" id="sB" min="0" max="0.01" step="0.0005" value="0.004"><output id="oB"></output></label>
+<label>Phù sa β<input type="range" id="sBe" min="0" max="0.002" step="0.0001" value="0.0005"><output id="oBe"></output></label>
+<button id="bStd">Về bộ tham số chuẩn</button>
+</div>
+<div id="tip">Kéo chuột: xoay · Cuộn: phóng to · Chuột phải: dời · ← →: chuyển cảnh · N: ghi chú · H: số liệu · F: toàn màn hình</div>
+<div id="err">Không tải được thư viện 3D. Kiểm tra mạng rồi tải lại trang.</div>
+</div>
+<aside id="notes"></aside>
+<footer>
+<div class="grp" id="scenes"></div><span class="sep"></span>
+<div class="grp"><button id="g0" aria-pressed="false">Đập trọng lực</button><button id="g1" aria-pressed="true">Đập vòm</button></div><span class="sep"></span>
+<div class="grp"><button id="bReset">Góc nhìn cảnh</button><button id="bRot" aria-pressed="false">Tự xoay</button></div>
+</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/renderers/CSS2DRenderer.js"></script>
+<script>
+{
+// ================= THAM SỐ VÀ CÔNG THỨC (đúng báo cáo)
+const STD={H:60,a:0.2,b:0.004,beta:5e-4}, L=120, D=50, rho0=1000, g=9.81;
+const S={...STD}; let arch=true, scene=0;
+const P=(z,p=S)=>rho0*g*((p.H-z)+p.beta/2*(p.H-z)**2);            // Pa
+const I1=p=>rho0*g*(p.H**2/2+p.beta*p.H**3/6);                      // N/m
+const Ix=p=>{const k=1+p.a**2;if(p.b<1e-9)return L*Math.sqrt(k);const q=Math.sqrt(k+p.b**2*L**2);
+  return L/2*q+k/(2*p.b)*Math.log((p.b*L+q)/Math.sqrt(k));};
+const calc=(p,ar)=>{const i1=I1(p),bb=ar?p.b:0,ix=Ix({...p,b:bb});return{
+  P0:P(0,p),Fy:L*i1,Fz:-p.a*L*i1,F:L*i1*Math.sqrt(1+p.a**2),A:p.H*ix,T:ix*i1,Pm:i1/p.H,
+  zc:(p.H**3/6+p.beta*p.H**4/24)/(p.H**2/2+p.beta*p.H**3/6),R:i1*Math.sqrt(1+p.a**2),
+  vai:bb*L*L/4*i1,ang:Math.atan(bb*L)*180/Math.PI,ang0:Math.atan(p.a)*180/Math.PI};};
+const nf=(v,d=2)=>v.toLocaleString('vi-VN',{minimumFractionDigits:d,maximumFractionDigits:d});
+const fy=(x,z)=>(arch?S.b:0)*x*x+S.a*z;
+
+// ================= GHI CHÚ GIẢNG (mỗi cảnh)
+const SC=[
+{k:'7.1',t:'Mô hình 3D và phân bố áp suất',n:`
+<p>Mặt thượng lưu được dựng theo đúng tham số hóa ở Chương 4, trên lưới 60 × 30 điểm; mỗi điểm được tô màu theo áp suất tại đó.</p>
+<div class="fm">r(x, z) = (x, b·x² + a·z, z), &nbsp; P(z) = ρ₀g[(H − z) + β(H − z)²/2]</div>
+<h4>Quan sát</h4>
+<ol><li><b>Các dải màu luôn nằm ngang.</b> P chỉ phụ thuộc z, nên đường đẳng áp (vạch trắng, cách nhau 10 m) là giao của mặt đập với mặt phẳng z = hằng số: đoạn thẳng trên đập trọng lực, cung parabol trên đập vòm.</li>
+<li><b>Áp suất lớn nhất ở chân đập:</b> P(0) ≈ 597,4 kPa, tương ứng gần 60 m cột nước, cộng thêm 1,5% do phù sa. Đây là lý do thân đập trọng lực phải phình to về phía đáy.</li>
+<li><b>So sánh hai dạng đập:</b> phân bố màu theo độ cao giữ nguyên, chỉ hình dạng mặt thay đổi; đập vòm lồi về phía hồ với độ vồng f = bL²/4 = 14,4 m.</li></ol>
+<h4>Số liệu</h4>
+<p>Diện tích: A₁ = 7 342,59 m² (trọng lực), A₂ = 7 605,33 m² (vòm, +3,6%). Tổng áp lực ∬P dS: 2 182,53 MN và 2 260,63 MN. Áp suất trung bình 297,24 kPa cho cả hai.</p>
+<h4>Nhận xét</h4>
+<p>Áp suất trung bình hai đập bằng nhau vì tích phân tách biến: P chỉ phụ thuộc z, còn dS = s(x) dx dz chỉ phụ thuộc x; khi chia cho diện tích, phần theo x triệt tiêu, còn lại I₁/H.</p>
+<p>Thân đập phía hạ lưu chỉ để minh họa hình dáng; mọi đại lượng đều tính trên mặt thượng lưu S.</p>`},
+{k:'7.2',t:'Áp suất theo độ sâu và hiệu chỉnh phù sa',n:`
+<p>Biểu đồ P(z) với bộ tham số hiện tại: đường cam có phù sa, đường đứt nét là nước sạch (β = 0).</p>
+<div class="fm">P′(z) = −ρ(z)g, &nbsp; P(H) = 0 &nbsp;⇒&nbsp; ΔP = ρ₀gβ(H − z)²/2</div>
+<h4>Quan sát</h4>
+<ol><li>Hai đường gần như trùng nhau: phù sa chỉ thêm tối đa <b>8,8 kPa ở đáy</b> (+1,5%).</li>
+<li>Phần tăng thêm bằng 0 ở mặt nước và tăng theo <b>bình phương độ sâu</b>, nên dồn chủ yếu xuống phần dưới của đập.</li>
+<li>Hệ quả: lực ngang tăng 1,0% (2,1190 → 2,1401 GN), tâm áp lực dịch xuống từ 20 m còn 19,95 m.</li></ol>
+<h4>Nhận xét</h4>
+<p>Hệ số 1/2 xuất hiện vì mật độ trung bình của cột nước phía trên là ρ₀(1 + βh/2); áp suất bằng trọng lượng cột nước trên một đơn vị diện tích.</p>`},
+{k:'7.3',t:'Mặt cắt đứng: mũi tên vuông góc mái và hợp lực',n:`
+<p>Mô hình được cắt bằng mặt phẳng x = 0, nhìn dọc trục Ox (ứng với Hình 7.3 trong báo cáo).</p>
+<h4>Quan sát</h4>
+<ol><li>Mũi tên <b>vuông góc mái đập</b>, không nằm ngang: lệch khỏi phương ngang góc arctan a = 11,3°. Nước vừa đẩy đập về hạ lưu, vừa đè xuống mái.</li>
+<li>Độ dài tỉ lệ với P(z): biểu đồ áp lực gần <b>tam giác</b>, cạnh ngoài hơi cong do số hạng bậc hai của phù sa.</li>
+<li>Mũi tên vàng là hợp lực trên 1 m dài đập:</li></ol>
+<div class="fm">R = I₁·(1, −a), &nbsp; ‖R‖ = I₁√(1 + a²) ≈ 18,19 MN/m</div>
+<p>R đặt tại tâm áp lực <span class="f">z_c = ∫zP dz / ∫P dz ≈ 19,95 m ≈ H/3</span>. Nhân với L = 120 m thu lại đúng F_y = 2 140 MN và F_z = −428 MN của Chương 4.</p>
+<h4>Nhận xét</h4>
+<p>Với nước sạch, biểu đồ là tam giác nên trọng tâm cách đáy H/3 = 20 m; phù sa làm phần dưới nặng hơn, kéo tâm áp lực xuống 19,95 m.</p>
+<p>Lực đứng F_z âm có lợi cho ổn định: nước đè lên mái nghiêng làm tăng lực ép xuống nền, giúp đập chống trượt.</p>`},
+{k:'7.4',t:'Trường vector áp lực trên toàn mặt đập',n:`
+<p>Mỗi mũi tên là áp lực P·n trên một mảnh dS: hướng theo pháp tuyến từ nước vào đập, độ dài và màu theo P.</p>
+<div class="fm">n = (−2bx, 1, −a)/s(x), &nbsp; s(x) = √(1 + a² + 4b²x²)</div>
+<h4>Quan sát</h4>
+<ol><li><b>Đập trọng lực:</b> b = 0 nên n không đổi, mọi mũi tên song song, chỉ dài dần khi xuống sâu.</li>
+<li><b>Đập vòm:</b> thành phần −2bx đổi dấu theo x nên mũi tên <b>xòe ra</b>, hai nửa nghiêng về phía tim đập.</li>
+<li>Khi tích phân, s(x) trong n triệt tiêu với s(x) trong dS:</li></ol>
+<div class="fm">F = ∬ P·(−2bx, 1, −a) dx dz</div>
+<p>F_x = 0 vì hàm lẻ theo x. Hợp lực hai đập <b>giống hệt nhau</b>: (0; 2 140; −428) MN, độ lớn 2,1825 GN (mũi tên vàng).</p>
+<h4>Nhận xét</h4>
+<p>F_y không phụ thuộc a, b vì thành phần y của n·dS đúng bằng dx dz: F_y chính là lực lên hình chiếu đứng L × H. Kết quả này cũng suy ra từ định lý Gauss với trường (0, P, 0) có div = 0.</p>`},
+{k:'7.5',t:'Mặt bằng đập vòm tại z = 10 m: phát hiện chính',n:`
+<p>Mặt bằng nhìn từ trên xuống, cắt ở độ cao 10 m. Tại đây P = 496,6 kPa trên toàn cung, nên <b>mọi mũi tên dài bằng nhau</b>, chỉ khác hướng.</p>
+<h4>Lập luận</h4>
+<ol><li><b>Vuông góc cung vòm:</b> tiếp tuyến cung là (1, 2bx), thành phần ngang của pháp tuyến là (−2bx, 1); tích vô hướng bằng 0.</li>
+<li><b>Lệch nhiều nhất ở vai:</b> góc lệch so với Oy là arctan(bL) = 25,6°.</li>
+<li><b>F_x triệt tiêu nhưng không biến mất:</b> mũi tên đỏ là thành phần theo Ox của mỗi nửa đập, cùng độ lớn, ngược chiều, cùng hướng vào tim đập. Cộng lại bằng 0, nhưng chúng <b>ép vòm lại</b>, và vòm truyền lực nén đó vào hai vai (bờ núi).</li></ol>
+<div class="fm">|F_x, mỗi nửa| = (bL²/4)·I₁ ≈ 256,8 MN</div>
+<p>Vì vậy tổng tải ∬P dS = <b>2,2606 GN</b> lớn hơn độ lớn hợp lực <b>2,1825 GN</b>: phần chênh là lực nén trong vòm. Đó là cơ chế làm việc của đập vòm: thân mỏng, chịu lực nhờ hình dạng cong, nhưng cần hai vai đá thật chắc.</p>
+<h4>Nhận xét</h4>
+<p>Tổng F_x bằng 0 chỉ vì hai nửa ngược chiều; mỗi nửa vẫn nén khoảng 257 MN, toàn bộ truyền vào nền đá hai bên, nên vai đập vẫn phải đủ chắc.</p>`},
+{k:'8',t:'Sai số và độ nhạy',n:`
+<p>Mô hình và bảng số liệu được tính lại tức thời bằng công thức đóng khi thay đổi tham số; cột phải là % thay đổi so với bộ tham số chuẩn.</p>
+<h4>Độ nhạy theo từng tham số</h4>
+<ol><li><b>H từ 60 lên 66 m (+10%):</b> F_y tăng khoảng 21,1%, vì F_y tỉ lệ H²(1 + βH/3); độ co giãn E_H ≈ 2,01. Sai mực nước 1 m đã làm lệch lực khoảng 3,4%.</li>
+<li><b>a thay đổi:</b> F_y giữ nguyên, chỉ F_z = −a·F_y thay đổi.</li>
+<li><b>b về 0:</b> đập vòm trở thành đập trọng lực; F_y, F_z không đổi, chỉ diện tích, tổng tải và lực vai thay đổi.</li>
+<li><b>β:</b> độ co giãn chỉ ≈ 0,01, phù sa là hiệu chỉnh nhỏ.</li></ol>
+<h4>Sai số tính toán</h4>
+<p>Làm tròn: SymPy và SciPy lệch cỡ 10⁻¹⁶ – 10⁻¹⁵ (số thực 64 bit). Tổng Riemann điểm giữa hội tụ bậc O(N⁻²): N = 4 → 2,2·10⁻³; N = 64 → 8,5·10⁻⁶.</p>
+<h4>Giới hạn mô hình</h4>
+<p>Chưa xét áp lực động (sóng, động đất), áp lực đẩy ngược dưới móng, trọng lượng thân đập; đập coi là cứng tuyệt đối; ρ(z) tuyến tính; hình học lý tưởng. Muốn kết luận về trượt, lật cần cộng thêm các tải này.</p>`},
+{k:'9',t:'Kết luận',n:`
+<ol><li><b>Áp suất bậc hai theo độ sâu:</b> P(0) ≈ 597,4 kPa (+1,5% do phù sa), áp suất trung bình 297,2 kPa cho cả hai đập.</li>
+<li><b>Lực ngang chỉ phụ thuộc hình chiếu đứng L × H:</b> F_y ≈ 2,14 GN, F_z = −a·F_y ≈ −0,428 GN, F_x = 0.</li>
+<li><b>Ba con đường cùng một đáp số:</b> tích phân mặt, định lý Gauss–Ostrogradsky và Python (SymPy, SciPy) khớp đến 10⁻¹⁶; với trường (0, 0, P) hai vế bằng −W, đúng nguyên lý Archimedes.</li>
+<li><b>Đập vòm:</b> diện tích +3,6%, tổng tải 2,2606 GN lớn hơn hợp lực 2,1825 GN; phần chênh nén vào hai vai.</li></ol>
+<h4>Hướng phát triển</h4>
+<p>Bổ sung áp lực đẩy ngược, sóng, động đất và trọng lượng đập để kiểm tra trượt, lật; dùng địa hình thật của tuyến đập; mở rộng sang bài toán dòng thấm theo định luật Darcy.</p>`}];
+
+// ================= DỰNG CẢNH 3D
+const st=document.getElementById('stage');
+if(!window.THREE||!THREE.OrbitControls||!THREE.CSS2DRenderer){document.getElementById('err').style.display='grid';throw new Error('no three');}
+const V=(x,y,z)=>new THREE.Vector3(x,z,-y);           // (x, y, z) bài toán -> (X, Y, Z) của three.js, Y hướng lên
+const R3=new THREE.WebGLRenderer({antialias:true,alpha:true});
+R3.setPixelRatio(Math.min(2,devicePixelRatio));R3.shadowMap.enabled=true;R3.shadowMap.type=THREE.PCFSoftShadowMap;R3.localClippingEnabled=true;
+st.prepend(R3.domElement);
+const LR=new THREE.CSS2DRenderer();LR.domElement.style.position='absolute';LR.domElement.style.top='0';LR.domElement.style.pointerEvents='none';st.appendChild(LR.domElement);
+const SCN=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(38,1,0.5,3000);
+const ctl=new THREE.OrbitControls(cam,R3.domElement);ctl.enableDamping=true;ctl.dampingFactor=0.08;ctl.minDistance=25;ctl.maxDistance=600;ctl.maxPolarAngle=Math.PI*0.495;
+SCN.add(new THREE.HemisphereLight(0xcfe3ff,0x2a2218,0.75));
+const sun=new THREE.DirectionalLight(0xffffff,0.95);sun.position.set(-120,190,160);sun.castShadow=true;
+Object.assign(sun.shadow.camera,{left:-160,right:160,top:160,bottom:-160,near:10,far:600});sun.shadow.mapSize.set(2048,2048);SCN.add(sun);
+const fill=new THREE.DirectionalLight(0x9cc4ff,0.35);fill.position.set(140,60,-120);SCN.add(fill);
+// nền đáy hồ và lưới
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(700,700),new THREE.MeshStandardMaterial({color:0x1a2533,roughness:1}));
+ground.rotation.x=-Math.PI/2;ground.position.y=-0.05;ground.receiveShadow=true;SCN.add(ground);
+const grid=new THREE.GridHelper(600,60,0x2c3e57,0x1d2a3c);grid.position.y=0.01;SCN.add(grid);
+
+const clipX=new THREE.Plane(new THREE.Vector3(-1,0,0),0.0);   // giữ phần x <= 0 khi bật cắt
+let clipOn=false;
+const mats=[];
+function M(o){const m=new THREE.MeshStandardMaterial(o);mats.push(m);return m;}
+function setClip(on){clipOn=on;for(const m of mats)m.clippingPlanes=on?[clipX]:[];}
+
+const cmap=t=>{const st=[[0,[0.85,0.95,1]],[0.35,[0.45,0.78,0.98]],[0.62,[0.98,0.70,0.20]],[1,[0.86,0.15,0.15]]];
+  for(let i=1;i<st.length;i++)if(t<=st[i][0]){const [t0,c0]=st[i-1],[t1,c1]=st[i],u=(t-t0)/(t1-t0);return c0.map((c,k)=>c+(c1[k]-c)*u);}return st[3][1];};
+const hex=c=>'#'+c.map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join('');
+
+let G=new THREE.Group();SCN.add(G);
+function label(txt,pos,cls='lbl'){const d=document.createElement('div');d.className=cls;d.innerHTML=txt;const o=new THREE.CSS2DObject(d);o.position.copy(pos);G.add(o);return o;}
+function arrow(tip,dir,len,color,r=0.45,emis=0.25){ // tip, dir là THREE.Vector3 (đã đổi trục)
+  const d=dir.clone().normalize(),hl=Math.min(len*0.32,r*7),grp=new THREE.Group();
+  const m=M({color,emissive:color,emissiveIntensity:emis,roughness:0.45,metalness:0.1});
+  const sh=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len-hl,10),m);sh.position.y=(len-hl)/2;
+  const hd=new THREE.Mesh(new THREE.ConeGeometry(r*2.6,hl,14),m);hd.position.y=len-hl/2;
+  grp.add(sh,hd);grp.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d);
+  grp.position.copy(tip.clone().sub(d.clone().multiplyScalar(len)));grp.traverse(o=>{o.castShadow=true});G.add(grp);return grp;}
+function tube(pts,color,r){const c=new THREE.CatmullRomCurve3(pts);const m=new THREE.Mesh(new THREE.TubeGeometry(c,Math.max(20,pts.length*2),r,8,false),M({color,emissive:color,emissiveIntensity:0.6}));G.add(m);return m;}
+
+function build(){
+  SCN.remove(G);G.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.element)o.element.remove();});G=new THREE.Group();SCN.add(G);mats.length=0;
+  const H=S.H,a=S.a,bb=arch?S.b:0,P0=P(0),zc=H+5,cw=8,m=0.75,NX=60,NZ=30;
+  // ---- mặt thượng lưu tô màu theo P
+  const pos=[],col=[],idx=[];
+  for(let j=0;j<=NZ;j++)for(let i=0;i<=NX;i++){const x=-L/2+L*i/NX,z=H*j/NZ,v=V(x,fy(x,z),z);pos.push(v.x,v.y,v.z);col.push(...cmap(P(z)/P0));}
+  for(let j=0;j<NZ;j++)for(let i=0;i<NX;i++){const p=j*(NX+1)+i;idx.push(p,p+1,p+NX+1,p+1,p+NX+2,p+NX+1);}
+  const fg=new THREE.BufferGeometry();fg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));fg.setAttribute('color',new THREE.Float32BufferAttribute(col,3));fg.setIndex(idx);fg.computeVertexNormals();
+  const face=new THREE.Mesh(fg,M({vertexColors:true,side:THREE.DoubleSide,roughness:0.6,emissive:0x111111}));face.receiveShadow=true;G.add(face);
+  // phần mặt đập trên mực nước (khô)
+  // ---- thân đập (minh họa): ghép các lát mặt cắt dọc theo x
+  const bp=[],bi=[];const prof=x=>{const y0=fy(x,0),yt=fy(x,zc);return[[y0,0],[yt,zc],[yt+cw,zc],[yt+cw+m*zc,0]];};
+  const nx=40;
+  for(let i=0;i<=nx;i++){const x=-L/2+L*i/nx;for(const [y,z] of prof(x)){const v=V(x,y+0.02,z);bp.push(v.x,v.y,v.z);}}
+  for(let i=0;i<nx;i++)for(let k=0;k<4;k++){const a0=i*4+k,a1=i*4+(k+1)%4,b0=a0+4,b1=a1+4;bi.push(a0,b0,a1,a1,b0,b1);}
+  for(const i of [0,nx]){const o=i*4;bi.push(o,o+1,o+2,o,o+2,o+3);}
+  const bg=new THREE.BufferGeometry();bg.setAttribute('position',new THREE.Float32BufferAttribute(bp,3));bg.setIndex(bi);bg.computeVertexNormals();
+  const body=new THREE.Mesh(bg,M({color:0xb9b4aa,roughness:0.92,side:THREE.DoubleSide}));body.castShadow=true;body.receiveShadow=true;G.add(body);
+  // ---- hai vai đá
+  for(const s of [-1,1]){const w=16,h=zc,y0=fy(s*L/2,0)-3,len=a*zc+cw+m*zc+8;
+    const rk=new THREE.Mesh(new THREE.BoxGeometry(w,h,len),M({color:0x4d4639,roughness:1}));const c=V(s*(L/2+w/2),y0+len/2,h/2);rk.position.copy(c);rk.castShadow=rk.receiveShadow=true;G.add(rk);
+    label(s<0?'vai trái':'vai phải',V(s*(L/2+w/2),y0+len/2,h+3));}
+  // ---- khối nước Ω (mặt thoáng có gợn sóng, mặt phía hồ, hai vách bên)
+  const wm=M({color:0x3b8fd9,transparent:true,opacity:(scene===3||scene===6)?0.12:0.32,roughness:0.15,metalness:0.05,side:THREE.DoubleSide,depthWrite:false});
+  const quadStrip=(f)=>{const p=[],ix=[],N=40,K=8;for(let j=0;j<=K;j++)for(let i=0;i<=N;i++){const v=f(i/N,j/K);p.push(v.x,v.y,v.z);}
+    for(let j=0;j<K;j++)for(let i=0;i<N;i++){const q=j*(N+1)+i;ix.push(q,q+1,q+N+1,q+1,q+N+2,q+N+1);}
+    const gg=new THREE.BufferGeometry();gg.setAttribute('position',new THREE.Float32BufferAttribute(p,3));gg.setIndex(ix);gg.computeVertexNormals();return gg;};
+  const top=new THREE.Mesh(quadStrip((u,t)=>{const x=-L/2+L*u;return V(x,-D+t*(fy(x,H)+D),H);}),M({color:0x5aa9ec,transparent:true,opacity:0.42,roughness:0.08,metalness:0.2,side:THREE.DoubleSide,depthWrite:false}));
+  top.userData.wave=true;if(scene!==4)G.add(top);
+  G.add(new THREE.Mesh(quadStrip((u,t)=>V(-L/2+L*u,-D,H*t)),wm));
+  for(const s of [-1,1])G.add(new THREE.Mesh(quadStrip((u,t)=>{const z=H*u;return V(s*L/2,-D+t*(fy(s*L/2,z)+D),z);}),wm));
+  // ---- đường đẳng áp mỗi 10 m
+  if(scene!==2)for(let z=10;z<H;z+=10){const pts=[];for(let i=0;i<=40;i++){const x=-L/2+L*i/40;pts.push(V(x,fy(x,z)-0.15,z));}
+    const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0.75}));G.add(ln);
+    if(scene===0)label(`z = ${z} m · ${nf(P(z)/1000,0)} kPa`,V(L/2+4,fy(L/2,z),z));}
+  // ---- ba trục
+  const axs=[[V(85,0,0),'#ff5a5f','x'],[V(0,60,0),'#4ea8ff','y'],[V(0,0,88),'#ffd166','z']];
+  for(const [v,c,n] of axs){arrow(v,v.clone(),v.length(),new THREE.Color(c),0.38,0.5);label(`<span style="color:${c}">O${n}</span>`,v.clone().multiplyScalar(1.07),'lbl ax');}
+  label('O',V(-3,-3,-2),'lbl ax');
+  const c=calc(S,arch);
+  // ---- theo cảnh
+  if(scene===0){label(`Chân đập: P(0) = ${nf(c.P0/1000,1)} kPa`,V(0,fy(0,0)-2,1),'lbl big');label('Mặt thoáng z = H',V(30,-D,H+3));}
+  if(scene===2){ // mặt cắt x = 0
+    setClip(true);
+    const pr=prof(0);
+    const poly=(arr,color,op)=>{const sh=new THREE.Shape(arr.map(([y,z])=>new THREE.Vector2(y,z)));const ms=new THREE.Mesh(new THREE.ShapeGeometry(sh),new THREE.MeshBasicMaterial({color,transparent:op<1,opacity:op,side:THREE.DoubleSide}));
+      ms.rotation.y=Math.PI/2;ms.position.x=0.05;G.add(ms);};
+    poly(pr,0x8f8a80,1);poly([[-D,0],[fy(0,0),0],[fy(0,H),H],[-D,H]],0x2f78bf,0.55);
+    for(let z=3;z<H;z+=5){const k=2+20*P(z)/c.P0,n=new THREE.Vector3(0,1,-a).normalize();const tip=V(0.3,fy(0,z),z);
+      arrow(tip,V(0,n.y,n.z),k,new THREE.Color(hex(cmap(P(z)/c.P0))),0.35,0.35);}
+    const nR=V(0,1,-a).normalize();arrow(V(0.6,fy(0,c.zc),c.zc),nR,30,new THREE.Color('#ffb020'),0.9,0.6);
+    label(`R = ${nf(c.R/1e6,2)} MN/m tại z_c = ${nf(c.zc,2)} m`,V(0,fy(0,c.zc)-34,c.zc+7),'lbl big');
+    label(`lệch ${nf(c.ang0,1)}° so với phương ngang`,V(0,fy(0,H*0.75)-16,H*0.75+3));
+  } else setClip(false);
+  if(scene===3||scene===6){
+    for(let i=0;i<9;i++)for(let j=0;j<6;j++){const x=-50+100*i/8,z=6+48*j/5*H/60,s=Math.hypot(1,a,2*bb*x),k=4+16*P(z)/c.P0;
+      const n=V(-2*bb*x/s,1/s,-a/s);arrow(V(x,fy(x,z),z),n,k,new THREE.Color(hex(cmap(P(z)/c.P0))),0.5,0.45);}
+    if(scene===3){const tipR=V(0,fy(0,c.zc),c.zc);arrow(tipR,V(0,1,-a),40,new THREE.Color('#ffb020'),1.1,0.6);
+      label(`Hợp lực F = (0; ${nf(c.Fy/1e6,0)}; ${nf(c.Fz/1e6,0)}) MN · ‖F‖ = ${nf(c.F/1e9,4)} GN`,V(0,fy(0,c.zc)-42,c.zc+8),'lbl big');}
+  }
+  if(scene===4){ // mặt bằng z = 10 m
+    const z0=10,pts=[];for(let i=0;i<=60;i++){const x=-L/2+L*i/60;pts.push(V(x,fy(x,z0)-0.3,z0+0.2));}tube(pts,0xffe08a,0.6);
+    for(let i=0;i<=12;i++){const x=-L/2+L*i/12,s=Math.hypot(1,2*bb*x),n=V(-2*bb*x/s,1/s,0);arrow(V(x,fy(x,z0)-0.4,z0+0.6),n,14,new THREE.Color('#4ea8ff'),0.42,0.4);}
+    if(bb>0){for(const sg of [-1,1]){const x=sg*L/4;arrow(V(x-sg*22,fy(x,z0)-8,z0+1.5),new THREE.Vector3(-sg,0,0),22,new THREE.Color('#ff5a5f'),0.8,0.6);}
+      label(`F_x mỗi nửa = ${nf(c.vai/1e6,1)} MN, hướng vào tim đập → nén vòm, truyền vào hai vai`,V(0,-30,z0+2),'lbl big');
+      label(`lệch ${nf(c.ang,1)}° ở vai`,V(L/2-4,fy(L/2,z0)-20,z0+2));label(`lệch ${nf(c.ang,1)}° ở vai`,V(-L/2+4,fy(-L/2,z0)-20,z0+2));
+      label(`P(10 m) = ${nf(P(z0)/1000,1)} kPa: mũi tên dài bằng nhau, vuông góc cung`,V(0,fy(0,z0)+30,z0+2));}
+    else label('b = 0: mặt cắt là đoạn thẳng, mũi tên song song, không có lực nén vòm',V(0,-30,z0+2),'lbl big');
+  }
+}
+
+// ================= HUD, biểu đồ, thanh trượt
+const base={g:calc(STD,false),v:calc(STD,true)};
+function hud(){const c=calc(S,arch),b0=arch?base.v:base.g,dp=(v,w)=>Math.abs(w)<1e-9?'':((v/w-1)*100>=0?'+':'')+nf((v/w-1)*100,1)+'%';
+  const rows=[['P(0) đáy',nf(c.P0/1000,1)+' kPa',dp(c.P0,b0.P0)],['F_y lực ngang',nf(c.Fy/1e9,4)+' GN',dp(c.Fy,b0.Fy)],['F_z lực đứng',nf(c.Fz/1e9,4)+' GN',dp(c.Fz,b0.Fz)],
+    ['‖F‖ hợp lực',nf(c.F/1e9,4)+' GN',dp(c.F,b0.F)],['∬P dS tổng tải',nf(c.T/1e9,4)+' GN',dp(c.T,b0.T)],['Diện tích A',nf(c.A,2)+' m²',dp(c.A,b0.A)],
+    ['P̄ trung bình',nf(c.Pm/1000,2)+' kPa',dp(c.Pm,b0.Pm)],['z_c tâm áp lực',nf(c.zc,2)+' m',dp(c.zc,b0.zc)],['Lực ép mỗi vai',nf(c.vai/1e6,1)+' MN',arch?dp(c.vai,b0.vai):'']];
+  document.getElementById('hudT').textContent=(arch?'Đập vòm':'Đập trọng lực')+' · H = '+S.H+' m · số liệu tính từ công thức đóng';
+  document.getElementById('hudTb').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${scene===5?r[2]:''}</td></tr>`).join('');}
+const svg=document.getElementById('chart');
+function chart(){if(scene!==1){svg.style.display='none';return}svg.style.display='block';
+  const W=svg.clientWidth,Hh=svg.clientHeight,ml=52,mr=14,mt=30,mb=40,H=S.H,pm=P(0)/1000*1.08;
+  const X=p=>ml+(W-ml-mr)*p/pm,Y=z=>mt+(Hh-mt-mb)*(1-z/H);let d1='',d2='';
+  for(let i=0;i<=60;i++){const z=H*i/60;d1+=(i?'L':'M')+X(P(z)/1000).toFixed(1)+','+Y(z).toFixed(1);d2+=(i?'L':'M')+X(rho0*g*(H-z)/1000).toFixed(1)+','+Y(z).toFixed(1);}
+  let tk='';for(let p=0;p<=pm;p+=100)tk+=`<line x1="${X(p)}" x2="${X(p)}" y1="${mt}" y2="${Hh-mb}" stroke="#22324a"/><text x="${X(p)}" y="${Hh-mb+16}" fill="#9fb0c3" font-size="11" text-anchor="middle">${p}</text>`;
+  for(let z=0;z<=H;z+=10)tk+=`<text x="${ml-8}" y="${Y(z)+4}" fill="#9fb0c3" font-size="11" text-anchor="end">${z}</text>`;
+  const dP=(P(0)-rho0*g*H)/1000;
+  svg.innerHTML=`<text x="12" y="20" fill="#e8edf3" font-size="13" font-weight="700">P(z) theo cao độ (H = ${H} m)</text>${tk}
+  <path d="${d2}" fill="none" stroke="#9fb0c3" stroke-width="2" stroke-dasharray="6 5"/><path d="${d1}" fill="none" stroke="#ffb020" stroke-width="3"/>
+  <text x="${W/2}" y="${Hh-6}" fill="#9fb0c3" font-size="11.5" text-anchor="middle">P (kPa)</text><text x="14" y="${Hh/2}" fill="#9fb0c3" font-size="11.5" transform="rotate(-90 14 ${Hh/2})" text-anchor="middle">z (m)</text>
+  <text x="${X(P(0)/1000)-6}" y="${Y(0)-8}" fill="#ffb020" font-size="12" text-anchor="end">${nf(P(0)/1000,1)} kPa (+${nf(dP,1)} kPa)</text>
+  <text x="${ml+8}" y="${mt+14}" fill="#ffb020" font-size="12">— có phù sa β = ${S.beta.toExponential(1).replace('.',',')}</text><text x="${ml+8}" y="${mt+30}" fill="#9fb0c3" font-size="12">- - nước sạch β = 0</text>`;}
+const sl=[['sH','oH','H',v=>v+' m'],['sA','oA','a',v=>nf(+v,2)],['sB','oB','b',v=>nf(+v,4)+' m⁻¹'],['sBe','oBe','beta',v=>(+v).toExponential(1).replace('.',',')+' m⁻¹']];
+for(const [i,o,k,fm] of sl){const e=document.getElementById(i);const up=()=>{S[k]=+e.value;document.getElementById(o).textContent=fm(e.value);};up();
+  e.addEventListener('input',()=>{up();build();hud();chart();});}
+document.getElementById('bStd').addEventListener('click',()=>{Object.assign(S,STD);for(const [i,o,k,fm] of sl){const e=document.getElementById(i);e.value=STD[k];document.getElementById(o).textContent=fm(e.value);}build();hud();chart();});
+
+// ================= CẢNH VÀ CAMERA
+const CAM=[ // [vị trí camera, điểm nhìn] theo trục three.js
+ [[150,85,190],[0,22,-6]],[[110,52,175],[0,25,-6]],[[200,32,-4],[0,30,-4]],[[125,78,205],[0,24,-8]],[[0.01,300,48],[0,8,-12]],[[155,80,195],[0,22,-6]],[[165,95,205],[0,22,-6]]];
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;let anim=null;
+function fly(i){const [p,t]=CAM[i],p0=cam.position.clone(),t0=ctl.target.clone(),p1=new THREE.Vector3(...p),t1=new THREE.Vector3(...t);
+  if(reduce){cam.position.copy(p1);ctl.target.copy(t1);return}const T0=performance.now(),dur=1100;
+  anim=()=>{let u=Math.min(1,(performance.now()-T0)/dur);u=u<.5?4*u*u*u:1-(-2*u+2)**3/2;cam.position.lerpVectors(p0,p1,u);ctl.target.lerpVectors(t0,t1,u);if(u>=1)anim=null;};}
+const notes=document.getElementById('notes');
+const sc=document.getElementById('scenes');sc.innerHTML=SC.map((s,i)=>`<button data-i="${i}" aria-pressed="${i===0}">${s.k}</button>`).join('');
+function go(i){scene=Math.max(0,Math.min(SC.length-1,i));for(const b of sc.children)b.setAttribute('aria-pressed',+b.dataset.i===scene);
+  const s=SC[scene];notes.innerHTML=`<div class="tag">${scene<5?'CHƯƠNG 7 · HÌNH '+s.k:'CHƯƠNG '+s.k}</div><h2>${s.t}</h2>${s.n}`;notes.scrollTop=0;
+  document.getElementById('sliders').style.display=scene===5?'block':'none';
+  ctl.autoRotate=scene===6&&rot;build();hud();chart();fly(scene);}
+sc.addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(+b.dataset.i);});
+const setDam=v=>{arch=v;document.getElementById('g0').setAttribute('aria-pressed',!v);document.getElementById('g1').setAttribute('aria-pressed',v);build();hud();};
+document.getElementById('g0').addEventListener('click',()=>setDam(false));document.getElementById('g1').addEventListener('click',()=>setDam(true));
+document.getElementById('bReset').addEventListener('click',()=>fly(scene));
+let rot=false;const bRot=document.getElementById('bRot');bRot.addEventListener('click',()=>{rot=!rot;ctl.autoRotate=rot;ctl.autoRotateSpeed=0.8;bRot.setAttribute('aria-pressed',rot);});
+const bN=document.getElementById('bNotes');const togN=()=>{notes.classList.toggle('off');bN.setAttribute('aria-pressed',!notes.classList.contains('off'));setTimeout(size,280);};bN.addEventListener('click',togN);
+const bH=document.getElementById('bHud'),hudEl=document.getElementById('hud');const togH=()=>{hudEl.hidden=!hudEl.hidden;bH.setAttribute('aria-pressed',!hudEl.hidden);};bH.addEventListener('click',togH);
+const togF=()=>{try{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{});}catch(e){}};document.getElementById('bFull').addEventListener('click',togF);
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowRight'||e.key==='PageDown')go(scene+1);else if(e.key==='ArrowLeft'||e.key==='PageUp')go(scene-1);
+  else if(e.key==='n'||e.key==='N')togN();else if(e.key==='f'||e.key==='F')togF();else if(e.key==='h'||e.key==='H')togH();else if(e.key==='r'||e.key==='R')fly(scene);});
+function size(){const w=st.clientWidth,h=st.clientHeight;R3.setSize(w,h);LR.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();chart();}
+const ro=new ResizeObserver(size);ro.observe(st);
+cam.position.set(...CAM[0][0]);ctl.target.set(...CAM[0][1]);
+go(0);size();
+function loop(t){requestAnimationFrame(loop);if(anim)anim();
+  G.traverse(o=>{if(o.userData.wave&&!reduce){const p=o.geometry.attributes.position,y0=S.H;for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,y0+0.18*Math.sin(x*0.12+t*0.0012)+0.12*Math.sin(z*0.17+t*0.0009));}p.needsUpdate=true;}});
+  ctl.update();R3.render(SCN,cam);LR.render(SCN,cam);}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
